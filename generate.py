@@ -70,17 +70,23 @@ def main():
     docid_map = build_docid_map(soup)
     links = soup.find_all('a', href=lambda h: h and 'press_pdfs/' in h and h.endswith('.pdf'))
 
-    # Build ordered, de-duplicated records: first occurrence wins (preserves page order)
-    groups = OrderedDict()
-    seen = set()
-    records = []
-    for a in links:
+    # Build ordered, de-duplicated records (preserves page order). Each PDF is
+    # listed once. If a PDF is linked both inside a case and elsewhere (e.g. a
+    # pull quote in the About section), the case link wins, so the document is
+    # filed under its case rather than under Profile & Career.
+    placed = [(a, get_group(a, docid_map)) for a in links]
+    chosen = {}
+    for a, (group, anchor) in placed:
         href = a['href']
-        if href in seen:
+        if href not in chosen or (chosen[href][1][0] == PROFILE_GROUP and group != PROFILE_GROUP):
+            chosen[href] = (a, (group, anchor))
+    groups = OrderedDict()
+    records = []
+    for a, (group, anchor) in placed:
+        href = a['href']
+        if chosen[href][0] is not a:
             continue
-        seen.add(href)
         text = a.get_text(strip=True).lstrip('⇓▶').strip()
-        group, anchor = get_group(a, docid_map)
         records.append({'href': href, 'text': text, 'group': group, 'anchor': anchor})
         groups.setdefault(group, []).append(records[-1])
 
